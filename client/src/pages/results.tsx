@@ -13,9 +13,15 @@ export default function Results() {
   const planId = params?.planId;
 
   const { data: plan, isLoading } = useQuery<PlanResponse>({
-    queryKey: ['/api/plans', planId],
-    enabled: !!planId,
-  });
+  queryKey: ["plan", planId],
+  queryFn: async () => {
+    const res = await fetch(`/api/plans/${planId}`);
+    if (!res.ok) throw new Error("Plan not found");
+    return res.json();
+  },
+  enabled: !!planId,
+});
+
 
   const getVariantInfo = (variant: string) => {
     const variants: Record<string, { title: string; description: string; Icon: any }> = {

@@ -9,12 +9,14 @@ export default function Plan() {
   const [, setLocation] = useLocation();
 
   const createPlan = useMutation({
-    mutationFn: async (data: TripRequest) => {
-      return apiRequest("POST", "/api/plans", data);
-    },
-    onSuccess: (data: any) => {
-      setLocation(`/results/${data.planId}`);
-    },
+    mutationFn: async (data: TripRequest): Promise<{ planId: string }> => {
+  const res = await apiRequest("POST", "/api/plans", data);
+  return res.json();
+  },
+    onSuccess: (data: { planId: string }) => {
+    setLocation(`/results/${data.planId}`);
+  }
+,
   });
 
   return (

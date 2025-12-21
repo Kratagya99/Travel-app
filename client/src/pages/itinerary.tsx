@@ -7,10 +7,10 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MapView } from "@/components/map-view";
 import { DayTimeline } from "@/components/day-timeline";
-import { Share2, Download, Save, DollarSign, Clock, MapPin, ArrowLeft } from "lucide-react";
-import type { Itinerary, Activity } from "@shared/schema";
-import { apiRequest, queryClient } from "@/lib/queryClient";
+import { Save, DollarSign, Clock, MapPin, ArrowLeft } from "lucide-react";
+import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import type { Itinerary, Activity, Day } from "@shared/schema";
 
 export default function ItineraryDetail() {
   const [, params] = useRoute("/itinerary/:id");
@@ -18,79 +18,61 @@ export default function ItineraryDetail() {
   const { toast } = useToast();
   const itineraryId = params?.id;
 
+  // ✅ FETCH ITINERARY (CORRECT ENDPOINT)
   const { data: itinerary, isLoading } = useQuery<Itinerary>({
-    queryKey: ['/api/itineraries', itineraryId],
+    queryKey: ["itinerary", itineraryId],
+    queryFn: async () => {
+      const res = await fetch(`/api/itineraries/${itineraryId}`);
+      if (!res.ok) throw new Error("Itinerary not found");
+      return res.json();
+    },
     enabled: !!itineraryId,
   });
 
+  // ✅ SAVE MUTATION (HOOK ALWAYS DECLARED)
   const saveItinerary = useMutation({
     mutationFn: async () => {
-      return apiRequest("POST", `/api/itineraries/${itineraryId}/save`, {});
+      return apiRequest("POST", "/api/trips", {
+        selectedItinerary: itinerary,
+      });
     },
     onSuccess: () => {
       toast({
         title: "Trip saved!",
         description: "Your itinerary has been saved successfully.",
       });
-      queryClient.invalidateQueries({ queryKey: ['/api/saved-trips'] });
     },
   });
 
-  const shareItinerary = useMutation({
-    mutationFn: async () => {
-      return apiRequest("POST", `/api/itineraries/${itineraryId}/share`, {});
-    },
-    onSuccess: (data: any) => {
-      navigator.clipboard.writeText(data.shareUrl);
-      toast({
-        title: "Link copied!",
-        description: "Share link has been copied to clipboard.",
-      });
-    },
-  });
-
-  const exportPDF = useMutation({
-    mutationFn: async () => {
-      return apiRequest("POST", `/api/itineraries/${itineraryId}/export`, {});
-    },
-    onSuccess: () => {
-      toast({
-        title: "PDF Downloaded!",
-        description: "Your itinerary has been downloaded.",
-      });
-    },
-  });
-
+  // ⏳ LOADING
   if (isLoading) {
     return (
       <div className="min-h-screen py-8 px-4">
         <div className="max-w-7xl mx-auto">
           <Skeleton className="h-12 w-96 mb-8" />
-          <div className="grid lg:grid-cols-2 gap-6">
-            <Skeleton className="h-96" />
-            <Skeleton className="h-96" />
-          </div>
+          <Skeleton className="h-96" />
         </div>
       </div>
     );
   }
 
+  // ❌ NOT FOUND
   if (!itinerary) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-center">
           <h2 className="text-2xl font-bold mb-4">Itinerary not found</h2>
-          <Button onClick={() => setLocation('/plan')}>Create New Plan</Button>
+          <Button onClick={() => setLocation("/plan")}>Create New Plan</Button>
         </div>
       </div>
     );
   }
 
-  // Collect all POIs for map markers
-  const markers = itinerary.days.flatMap((day, dayIndex) =>
+  // 📍 MAP MARKERS
+  const markers = itinerary.days.flatMap((day: Day) =>
     day.activities
-      .filter(a => a.poi)
-      .map((a, actIndex) => ({
+      .filter((a: Activity) => a.poi)
+      .map((a: Activity) => ({
         position: [a.poi!.lng, a.poi!.lat] as [number, number],
         label: a.poi!.name,
         type: a.poi!.type,
@@ -100,147 +82,59 @@ export default function ItineraryDetail() {
   return (
     <div className="min-h-screen py-8 px-4">
       <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <div className="mb-8">
-          <Button 
-            variant="ghost" 
-            className="mb-4" 
-            onClick={() => window.history.back()}
-            data-testid="button-back"
-          >
-            <ArrowLeft className="w-4 h-4 mr-2" />
-            Back to Results
-          </Button>
 
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <Badge className="mb-3" variant="outline">
-                {itinerary.variant} plan
-              </Badge>
-              <h1 className="text-4xl font-bold mb-2">Your Itinerary</h1>
-              <p className="text-muted-foreground">
-                {itinerary.days.length} days of adventure
-              </p>
-            </div>
+        <Button variant="ghost" onClick={() => window.history.back()}>
+          <ArrowLeft className="w-4 h-4 mr-2" />
+          Back to Results
+        </Button>
 
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                onClick={() => saveItinerary.mutate()}
-                disabled={saveItinerary.isPending}
-                data-testid="button-save"
-              >
-                <Save className="w-4 h-4 mr-2" />
-                Save Trip
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => shareItinerary.mutate()}
-                disabled={shareItinerary.isPending}
-                data-testid="button-share"
-              >
-                <Share2 className="w-4 h-4 mr-2" />
-                Share
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => exportPDF.mutate()}
-                disabled={exportPDF.isPending}
-                data-testid="button-export"
-              >
-                <Download className="w-4 h-4 mr-2" />
-                Export PDF
-              </Button>
-            </div>
+        <div className="flex justify-between items-center my-6">
+          <div>
+            <Badge variant="outline">{itinerary.variant} plan</Badge>
+            <h1 className="text-4xl font-bold">Your Itinerary</h1>
+            <p className="text-muted-foreground">
+              {itinerary.days.length} days of adventure
+            </p>
           </div>
+
+          <Button
+            variant="outline"
+            onClick={() => saveItinerary.mutate()}
+            disabled={saveItinerary.isPending}
+          >
+            <Save className="w-4 h-4 mr-2" />
+            Save Trip
+          </Button>
         </div>
 
-        {/* Summary Cards */}
         <div className="grid md:grid-cols-3 gap-4 mb-8">
           <Card className="p-6">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center">
-                <DollarSign className="w-6 h-6 text-primary" />
-              </div>
-              <div>
-                <div className="text-2xl font-bold">${itinerary.totalCost}</div>
-                <div className="text-sm text-muted-foreground">Total Cost</div>
-              </div>
-            </div>
+            <DollarSign /> ${itinerary.totalCost}
           </Card>
-
           <Card className="p-6">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center">
-                <Clock className="w-6 h-6 text-primary" />
-              </div>
-              <div>
-                <div className="text-2xl font-bold">{itinerary.totalDuration}h</div>
-                <div className="text-sm text-muted-foreground">Total Duration</div>
-              </div>
-            </div>
+            <Clock /> {itinerary.totalDuration}h
           </Card>
-
           <Card className="p-6">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center">
-                <MapPin className="w-6 h-6 text-primary" />
-              </div>
-              <div>
-                <div className="text-2xl font-bold">{markers.length}</div>
-                <div className="text-sm text-muted-foreground">Destinations</div>
-              </div>
-            </div>
+            <MapPin /> {markers.length} places
           </Card>
         </div>
 
-        {/* Main Content */}
-        <Tabs defaultValue="timeline" className="space-y-6">
-          <TabsList className="grid w-full max-w-md grid-cols-2">
-            <TabsTrigger value="timeline" data-testid="tab-timeline">Timeline</TabsTrigger>
-            <TabsTrigger value="map" data-testid="tab-map">Map View</TabsTrigger>
+        <Tabs defaultValue="timeline">
+          <TabsList>
+            <TabsTrigger value="timeline">Timeline</TabsTrigger>
+            <TabsTrigger value="map">Map</TabsTrigger>
           </TabsList>
 
-          <TabsContent value="timeline" className="space-y-6">
-            {itinerary.days.map((day, index) => (
-              <DayTimeline
-                key={index}
-                day={day}
-                dayNumber={index + 1}
-              />
+          <TabsContent value="timeline">
+            {itinerary.days.map((day, i) => (
+              <DayTimeline key={i} day={day} dayNumber={i + 1} />
             ))}
           </TabsContent>
 
           <TabsContent value="map">
-            <Card className="p-6">
-              <div className="mb-4">
-                <h3 className="text-xl font-bold mb-2">Route Overview</h3>
-                <p className="text-sm text-muted-foreground">
-                  All your destinations and activities on the map
-                </p>
-              </div>
-              <MapView
-                markers={markers}
-                className="h-[600px]"
-              />
-            </Card>
+            <MapView markers={markers} className="h-[500px]" />
           </TabsContent>
         </Tabs>
-
-        {/* Highlights */}
-        {itinerary.highlights && itinerary.highlights.length > 0 && (
-          <Card className="p-6 mt-8">
-            <h3 className="text-xl font-bold mb-4">Trip Highlights</h3>
-            <div className="grid md:grid-cols-2 gap-4">
-              {itinerary.highlights.map((highlight, i) => (
-                <div key={i} className="flex items-start gap-3">
-                  <div className="w-2 h-2 bg-primary rounded-full mt-2" />
-                  <p className="text-muted-foreground">{highlight}</p>
-                </div>
-              ))}
-            </div>
-          </Card>
-        )}
       </div>
     </div>
   );
